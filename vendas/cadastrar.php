@@ -2,36 +2,42 @@
 <?php
 require_once "../config/conexao.php";
 
-// Busca os produtos cadastrados
-$stmt = $pdo->query("
-    SELECT id, nome, preco_venda, estoque
-    FROM produtos
-    ORDER BY nome ASC
-");
-
-$produtos = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
 $erro = "";
+$produtos = [];
 
+// Busca os produtos cadastrados
+try {
+    $stmt = $pdo->query("
+        SELECT id, nome, preco_venda, estoque
+        FROM produtos
+        ORDER BY nome ASC
+    ");
+
+    $produtos = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+} catch (PDOException $e) {
+    $erro = "Não foi possível carregar os produtos.";
+}
+
+// Cadastro da venda
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     $produtoId = filter_input(INPUT_POST, "produto_id", FILTER_VALIDATE_INT);
     $quantidade = filter_input(INPUT_POST, "quantidade", FILTER_VALIDATE_INT);
     $dataVenda = $_POST["data_venda"] ?? "";
 
-    if (!$produtoId || !$quantidade || $quantidade <= 0 || $dataVenda === "") {
+    if (!$produtoId || !$quantidade || $quantidade <= 0 || empty($dataVenda)) {
 
         $erro = "Preencha todos os campos corretamente.";
 
     } else {
 
         try {
-
             $pdo->beginTransaction();
 
-            // Busca preço e estoque do produto
+            // Busca o produto e bloqueia a atualização concorrente
             $stmt = $pdo->prepare("
-                SELECT nome, preco_venda, estoque
+                SELECT id, nome, preco_venda, estoque
                 FROM produtos
                 WHERE id = ?
             ");
@@ -43,7 +49,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 throw new Exception("Produto não encontrado.");
             }
 
-            // Verifica se existe estoque suficiente
+            // Verifica o estoque
             if ($quantidade > (int)$produto["estoque"]) {
                 throw new Exception("Estoque insuficiente para essa venda.");
             }
@@ -61,7 +67,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             $vendaId = $pdo->lastInsertId();
 
-            // Registra o produto vendido
+            // Registra o item vendido
             $stmt = $pdo->prepare("
                 INSERT INTO itens_venda
                 (venda_id, produto_id, quantidade, valor_unitario)
@@ -75,7 +81,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 $valorUnitario
             ]);
 
-            // Desconta a quantidade do estoque
+            // Atualiza o estoque
             $stmt = $pdo->prepare("
                 UPDATE produtos
                 SET estoque = estoque - ?
@@ -92,7 +98,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 throw new Exception("Não foi possível atualizar o estoque.");
             }
 
-            // Registra a saída no histórico
+            // Registra a movimentação
             $stmt = $pdo->prepare("
                 INSERT INTO movimentacoes_estoque
                 (produto_id, tipo, quantidade, descricao)
@@ -106,7 +112,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 "Saída por venda nº " . $vendaId
             ]);
 
-            // Confirma todas as operações
             $pdo->commit();
 
             header("Location: listar.php?sucesso=1");
@@ -118,11 +123,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 $pdo->rollBack();
             }
 
-            if ($e->getMessage() === "Estoque insuficiente para essa venda.") {
-                $erro = $e->getMessage();
-            } else {
-                $erro = "Não foi possível registrar a venda. Confira os dados e tente novamente.";
-            }
+            $erro = $e->getMessage();
         }
     }
 }
@@ -155,8 +156,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             display: flex;
             min-height: 100vh;
         }
-
-        /* MENU LATERAL */
 
         .sidebar {
             width: 255px;
@@ -235,8 +234,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             font-size: 11px;
         }
 
-        /* CONTEÚDO */
-
         .conteudo {
             width: calc(100% - 255px);
             margin-left: 255px;
@@ -271,8 +268,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             font-size: 12px;
         }
 
-        /* DESTAQUE */
-
         .boas-vindas {
             background: linear-gradient(115deg, #302047, #1C1726);
             border: 1px solid #49336C;
@@ -298,8 +293,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             color: #B6AFC3;
             font-size: 13px;
         }
-
-        /* FORMULÁRIO */
 
         .form-container {
             background: #191620;
@@ -365,8 +358,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             margin-bottom: 22px;
         }
 
-        /* MENSAGEM */
-
         .mensagem {
             padding: 14px 17px;
             border-radius: 10px;
@@ -379,8 +370,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             border: 1px solid rgba(248, 113, 113, .25);
             color: #F87171;
         }
-
-        /* BOTÕES */
 
         .acoes {
             display: flex;
@@ -476,6 +465,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         <p class="menu-titulo">PRINCIPAL</p>
 
         <nav class="menu">
+
             <a href="../dashboard.php">
                 <span class="icone">⌂</span>
                 Dashboard
@@ -500,11 +490,13 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 <span class="icone">↗</span>
                 Despesas
             </a>
+
         </nav>
 
         <p class="menu-titulo">CONTROLE</p>
 
         <nav class="menu">
+
             <a href="../estoque/index.php">
                 <span class="icone">▤</span>
                 Estoque
@@ -519,6 +511,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 <span class="icone">▥</span>
                 Relatórios
             </a>
+
         </nav>
 
         <div class="sidebar-rodape">
@@ -532,6 +525,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     <main class="conteudo">
 
         <header class="topo">
+
             <div>
                 <h1>Cadastrar venda</h1>
                 <p>Registre uma nova venda no sistema.</p>
@@ -540,21 +534,28 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             <div class="data">
                 ◷ <?= date("d/m/Y") ?>
             </div>
+
         </header>
 
         <section class="boas-vindas">
+
             <span>NOVA VENDA</span>
+
             <h2>Registre suas vendas com facilidade.</h2>
+
             <p>
                 Selecione o produto, informe a quantidade e a data.
                 O sistema calculará o valor e atualizará o estoque automaticamente.
             </p>
+
         </section>
 
         <?php if ($erro): ?>
+
             <div class="mensagem erro">
                 <?= htmlspecialchars($erro) ?>
             </div>
+
         <?php endif; ?>
 
         <section class="form-container">
@@ -575,42 +576,45 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                         <option value="">Selecione um produto</option>
 
-                        <?php foreach ($produtos as $produto): ?>
+                        <?php if (empty($produtos)): ?>
 
-                            <option
-                                value="<?= (int)$produto["id"] ?>"
-                                <?= ((string)($_POST["produto_id"] ?? "") === (string)$produto["id"]) ? "selected" : "" ?>
-                                <?= (int)$produto["estoque"] <= 0 ? "disabled" : "" ?>
-                            >
-
-                                <?= htmlspecialchars($produto["nome"]) ?>
-
-                                - R$ <?= number_format(
-                                    $produto["preco_venda"],
-                                    2,
-                                    ",",
-                                    "."
-                                ) ?>
-
-                                <?php if ((int)$produto["estoque"] <= 0): ?>
-
-                                    - SEM ESTOQUE
-
-                                <?php elseif ((int)$produto["estoque"] <= 5): ?>
-
-                                    - ESTOQUE BAIXO:
-                                    <?= (int)$produto["estoque"] ?>
-
-                                <?php else: ?>
-
-                                    - Estoque:
-                                    <?= (int)$produto["estoque"] ?>
-
-                                <?php endif; ?>
-
+                            <option value="" disabled>
+                                Nenhum produto cadastrado
                             </option>
 
-                        <?php endforeach; ?>
+                        <?php else: ?>
+
+                            <?php foreach ($produtos as $produto): ?>
+
+                                <option
+                                    value="<?= (int)$produto["id"] ?>"
+                                    <?= ((string)($_POST["produto_id"] ?? "") === (string)$produto["id"]) ? "selected" : "" ?>
+                                >
+
+                                    <?= htmlspecialchars($produto["nome"]) ?>
+
+                                    - R$ <?= number_format(
+                                        (float)$produto["preco_venda"],
+                                        2,
+                                        ",",
+                                        "."
+                                    ) ?>
+
+                                    <?php if ((int)$produto["estoque"] <= 0): ?>
+                                        - SEM ESTOQUE
+                                    <?php elseif ((int)$produto["estoque"] <= 5): ?>
+                                        - ESTOQUE BAIXO:
+                                        <?= (int)$produto["estoque"] ?>
+                                    <?php else: ?>
+                                        - Estoque:
+                                        <?= (int)$produto["estoque"] ?>
+                                    <?php endif; ?>
+
+                                </option>
+
+                            <?php endforeach; ?>
+
+                        <?php endif; ?>
 
                     </select>
 
@@ -646,8 +650,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 </div>
 
                 <p class="aviso-estoque">
-                    Produtos sem estoque não podem ser vendidos.
-                    Ao registrar a venda, a quantidade será descontada automaticamente do estoque.
+                    Produtos sem estoque aparecem na lista, mas não podem ser vendidos.
+                    Ao registrar a venda, a quantidade será descontada automaticamente.
                 </p>
 
                 <div class="acoes">

@@ -9,12 +9,16 @@ try {
 
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $pdo->exec("PRAGMA foreign_keys = ON");
+    // Teste de escrita do banco
+try {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS teste_permissao (
+        id INTEGER PRIMARY KEY
+    )");
 
-
-
-
-
-
+    echo "Banco permite escrita!";
+} catch (PDOException $e) {
+    echo "Erro de escrita: " . $e->getMessage();
+}
 
 } catch (PDOException $e) {
 

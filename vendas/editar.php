@@ -192,21 +192,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             header("Location: listar.php?editado=1");
             exit;
 
-        } catch (Throwable $e) {
-
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-
-            if ($e->getMessage() === "Estoque insuficiente para essa alteração.") {
-                $erro = $e->getMessage();
-            } else {
-                $erro = "Não foi possível atualizar a venda. Confira os dados e tente novamente.";
-            }
-        }
-    }
-}
-?>
+            } catch (Throwable $e) {
+                
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                
+                    $erro = "ERRO REAL: " . $e->getMessage();
+                
+                }
+                    }
+                }
+                ?>
 
 <!DOCTYPE html>
 <html lang="pt-br">
